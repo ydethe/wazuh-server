@@ -1,36 +1,7 @@
-# Wazuh App Copyright (C) 2017, Wazuh Inc. (License GPLv2)
 services:
-  generator:
-    image: wazuh/wazuh-certs-generator:0.0.3
-    hostname: wazuh-certs-generator
-    environment:
-      - CERT_TOOL_VERSION=4.14
-    volumes:
-      - ./config/wazuh_indexer_ssl_certs/:/certificates/
-      - type: bind
-        source: ./config/certs.yml
-        target: /config/certs.yml
-        content: |
-          nodes:
-            # Wazuh indexer server nodes
-            indexer:
-              - name: wazuh_indexer
-                ip: wazuh_indexer
-
-            # Wazuh server nodes
-            # Use node_type only with more than one Wazuh manager
-            server:
-              - name: wazuh_manager
-                ip: wazuh_manager
-
-            # Wazuh dashboard node
-            dashboard:
-              - name: wazuh_dashboard
-                ip: wazuh_dashboard
-
   wazuh_manager:
     image: wazuh/wazuh-manager:4.14.0
-    hostname: wazuh_manager
+    hostname: wazuh.indexer
     restart: always
     ulimits:
       memlock:
@@ -39,13 +10,12 @@ services:
       nofile:
         soft: 655360
         hard: 655360
-    depends_on:
-      - generator
+    user: 0:999
     ports:
       - "1514:1514"
       - "1515:1515"
     environment:
-      - INDEXER_URL=https://wazuh_indexer:9200
+      - INDEXER_URL=https://wazuh.indexer:9200
       - INDEXER_USERNAME=admin
       - INDEXER_PASSWORD=SecretPassword
       - FILEBEAT_SSL_VERIFICATION_MODE=full
@@ -336,7 +306,7 @@ services:
               <port>1516</port>
               <bind_addr>0.0.0.0</bind_addr>
               <nodes>
-                  <node>wazuh_manager</node>
+                  <node>wazuh.indexer</node>
               </nodes>
               <hidden>no</hidden>
               <disabled>yes</disabled>
@@ -364,10 +334,8 @@ services:
 
   wazuh_indexer:
     image: wazuh/wazuh-indexer:4.14.0
-    hostname: wazuh_indexer
+    hostname: wazuh.indexer
     restart: always
-    depends_on:
-      - generator
     # ports:
     #   - "9200:9200"
     environment:
@@ -385,7 +353,7 @@ services:
     stdin_open: true
     volumes:
       - wazuh-indexer-data:/var/lib/wazuh-indexer
-      - ./config/wazuh_indexer_ssl_certs:/usr/share/wazuh-indexer/config/certs
+      - ./config/wazuh_indexer_ssl_certs:/usr/share/wazuh-indexer/certs
       - type: bind
         source: ./config/wazuh_indexer/wazuh.indexer.yml
         target: /usr/share/wazuh-indexer/config/opensearch.yml
@@ -483,14 +451,15 @@ services:
             
   wazuh_dashboard:
     image: wazuh/wazuh-dashboard:4.14.0
-    hostname: wazuh_dashboard
+    hostname: wazuh.dashboard
     restart: always
+    user: 1000:1000
     # ports:
     #   - 443:5601
     environment:
       - INDEXER_USERNAME=admin
       - INDEXER_PASSWORD=SecretPassword
-      - WAZUH_API_URL=https://wazuh_manager
+      - WAZUH_API_URL=https://wazuh.indexer
       - DASHBOARD_USERNAME=kibanaserver
       - DASHBOARD_PASSWORD=kibanaserver
       - API_USERNAME=wazuh-wui
@@ -513,7 +482,7 @@ services:
           opensearch_security.multitenancy.enabled: false
           opensearch_security.readonly_mode.roles: ["kibana_read_only"]
           server.ssl.enabled: false
-          server.ssl.key: "/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem"
+          server.ssl.key: "/usr/share/wazuh-dashboard/certs/wazuh.dashboard-key.pem"
           server.ssl.certificate: "/usr/share/wazuh-dashboard/certs/wazuh.dashboard.pem"
           opensearch.ssl.certificateAuthorities: ["/usr/share/wazuh-dashboard/certs/root-ca.pem"]
           uiSettings.overrides.defaultRoute: /app/wz-home
@@ -527,7 +496,7 @@ services:
         content: |
           hosts:
             - 1513629884013:
-                url: "https://wazuh_manager"
+                url: "https://wazuh.indexer"
                 port: 55000
                 username: wazuh-wui
                 password: "MyS3cr37P450r.*-"
@@ -536,10 +505,9 @@ services:
       - wazuh-dashboard-custom:/usr/share/wazuh-dashboard/plugins/wazuh/public/assets/custom
     depends_on:
       - wazuh_indexer
-      - generator
     links:
-      - wazuh_indexer:wazuh_indexer
-      - wazuh_manager:wazuh_manager
+      - wazuh_indexer:wazuh.indexer
+      - wazuh_manager:wazuh.manager
 
 volumes:
   wazuh_api_configuration:
